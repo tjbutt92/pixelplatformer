@@ -21,9 +21,11 @@ let enemyBullets = [];
 let enemies = [];
 let platforms = [];
 let exit = {};
-let refreshPixel = null;
+let refreshPixels = [];
 let explosions = [];
-const camera = { y: 0 };
+const camera = { x: 0, y: 0 };
+let levelWidth = 400;  // Default to canvas size
+let levelHeight = 600; // Default to canvas size
 
 // Input buffering for better jump-shoot mechanics
 let jumpBuffer = 0;
@@ -34,7 +36,7 @@ const COYOTE_TIME = 6;
 
 // Progress tracking
 //let completedLevels = JSON.parse(localStorage.getItem('pixelPlatformerProgress') || '[]');
-let completedLevels = Array.from({ length: 55 }, (_, i) => i);
+let completedLevels = Array.from({ length: 1000 }, (_, i) => i);
 
 // Player object
 const player = {
@@ -76,6 +78,14 @@ const worldTitle = document.getElementById('worldTitle');
 
 function initLevel(levelIndex) {
     const levelData = allLevels[levelIndex];
+    
+    // Set level dimensions (default to canvas size for backward compatibility)
+    levelWidth = levelData.levelWidth || canvas.width;
+    levelHeight = levelData.levelHeight || canvas.height;
+    
+    // Reset camera
+    camera.x = 0;
+    camera.y = 0;
     
     platforms = levelData.platforms.map(p => ({
         x: p.x, y: p.y,
@@ -126,15 +136,16 @@ function initLevel(levelIndex) {
         exit = { x: 350, y: 556, width: 20, height: 20, active: false };
     }
 
-    refreshPixel = levelData.refreshPixel ? {
-        ...levelData.refreshPixel,
-        x: levelData.refreshPixel.x,
-        y: levelData.refreshPixel.y,
+    // Handle both single refreshPixel and array refreshPixels
+    const pixelData = levelData.refreshPixels || (levelData.refreshPixel ? [levelData.refreshPixel] : []);
+    refreshPixels = pixelData.map(rp => ({
+        x: rp.x,
+        y: rp.y,
         width: PIXEL_SIZE,
         height: PIXEL_SIZE,
         collected: false,
-        onPlatform: levelData.refreshPixel.onPlatform || false
-    } : null;
+        onPlatform: rp.onPlatform || false
+    }));
 
     player.x = levelData.playerStart.x;
     player.y = levelData.playerStart.y;
@@ -510,8 +521,8 @@ function updatePlayer() {
             player.x = 0;
             player.vx = 0;
         }
-        if (player.x + player.width > canvas.width) {
-            player.x = canvas.width - player.width;
+        if (player.x + player.width > levelWidth) {
+            player.x = levelWidth - player.width;
             player.vx = 0;
         }
 
@@ -614,13 +625,15 @@ function updatePlayer() {
         });
     }
 
-    if (refreshPixel && !refreshPixel.collected && checkCollision(player, refreshPixel)) {
-        refreshPixel.collected = true;
-        player.pixelCount = 9;
-        player.pixels = [ [1, 1, 1], [1, 1, 1], [1, 1, 1] ];
-    }
+    refreshPixels.forEach(rp => {
+        if (!rp.collected && checkCollision(player, rp)) {
+            rp.collected = true;
+            player.pixelCount = 9;
+            player.pixels = [ [1, 1, 1], [1, 1, 1], [1, 1, 1] ];
+        }
+    });
     
-    if (player.pixelCount <= 0 || player.y > canvas.height + 50) {
+    if (player.pixelCount <= 0 || player.y > levelHeight + 50) {
         initLevel(currentLevel); 
         showMenu();
         return; 
@@ -642,10 +655,13 @@ function updatePlayer() {
         }
     }
     
-    camera.y = Math.max(0, player.y - canvas.height / 2);
-    if (camera.y + canvas.height > 600) {
-        camera.y = 600 - canvas.height;
-    }
+    // Update camera to follow player (both X and Y)
+    camera.x = player.x + player.width / 2 - canvas.width / 2;
+    camera.y = player.y + player.height / 2 - canvas.height / 2;
+    
+    // Clamp camera to level bounds
+    camera.x = Math.max(0, Math.min(camera.x, levelWidth - canvas.width));
+    camera.y = Math.max(0, Math.min(camera.y, levelHeight - canvas.height));
 }
 
 function updateBullets() {
@@ -661,7 +677,8 @@ function updateBullets() {
         
         bullet.x += bullet.vx;
         
-        if (bullet.x < -50 || bullet.x > canvas.width + 50) return false;
+        // Cull bullets that are far outside the level bounds
+        if (bullet.x < -50 || bullet.x > levelWidth + 50) return false;
 
         // Check collision with platforms using swept collision
         for (let i = 0; i < platforms.length; i++) {
@@ -732,8 +749,9 @@ function updateEnemyBullets() {
         bullet.x += bullet.vx;
         bullet.y += bullet.vy;
         
-        if (bullet.x < -50 || bullet.x > canvas.width + 50 || 
-            bullet.y < -50 || bullet.y > canvas.height + 50) {
+        // Cull bullets that are far outside the level bounds
+        if (bullet.x < -50 || bullet.x > levelWidth + 50 || 
+            bullet.y < -50 || bullet.y > levelHeight + 50) {
             return false;
         }
 
@@ -901,25 +919,31 @@ function updateEnemyShooting() {
     });
 }
 
-function updateRefreshPixel() {
-    if (refreshPixel && !refreshPixel.collected && refreshPixel.onPlatform) {
-        platforms.forEach(platform => {
-            const isOnThisPlatform =
-                refreshPixel.x + refreshPixel.width > platform.x &&
-                refreshPixel.x < platform.x + platform.width &&
-                Math.abs((refreshPixel.y + refreshPixel.height) - platform.y) < 5;
+function updateRefreshPixels() {
+    refreshPixels.forEach(rp => {
+        if (!rp.collected && rp.onPlatform) {
+            platforms.forEach(platform => {
+                const isOnThisPlatform =
+                    rp.x + rp.width > platform.x &&
+                    rp.x < platform.x + platform.width &&
+                    Math.abs((rp.y + rp.height) - platform.y) < 5;
 
-            if (isOnThisPlatform && platform.moving) {
-                refreshPixel.x += platform.deltaX;
-                refreshPixel.y += platform.deltaY;
-            }
-        });
-    }
+                if (isOnThisPlatform && platform.moving) {
+                    rp.x += platform.deltaX;
+                    rp.y += platform.deltaY;
+                }
+            });
+        }
+    });
 }
 
 function render() {
     ctx.fillStyle = '#111';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Apply camera offset for all game objects
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
 
     platforms.forEach(platform => {
         if (platform.destroyed) return;
@@ -942,16 +966,18 @@ function render() {
         }
     });
 
-    if (refreshPixel && !refreshPixel.collected) {
-        ctx.fillStyle = '#ffff00';
-        ctx.fillRect(refreshPixel.x, refreshPixel.y, refreshPixel.width, refreshPixel.height);
-        
-        const pulse = Math.sin(Date.now() * 0.005) * 0.3 + 0.7;
-        ctx.globalAlpha = pulse;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(refreshPixel.x + 2, refreshPixel.y + 2, refreshPixel.width - 4, refreshPixel.height - 4);
-        ctx.globalAlpha = 1.0;
-    }
+    refreshPixels.forEach(rp => {
+        if (!rp.collected) {
+            ctx.fillStyle = '#ffff00';
+            ctx.fillRect(rp.x, rp.y, rp.width, rp.height);
+            
+            const pulse = Math.sin(Date.now() * 0.005) * 0.3 + 0.7;
+            ctx.globalAlpha = pulse;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(rp.x + 2, rp.y + 2, rp.width - 4, rp.height - 4);
+            ctx.globalAlpha = 1.0;
+        }
+    });
     
     let playerColor = '#00ff00';
     if (player.hitFlash > 0) {
@@ -1057,6 +1083,9 @@ function render() {
         });
     });
     ctx.globalAlpha = 1.0;
+    
+    // Restore context (remove camera offset)
+    ctx.restore();
 }
 
 const keys = {};
@@ -1084,7 +1113,7 @@ function gameLoop() {
 
     if (gameState === 'playing' || gameState === 'ready') {
         updatePlayer();
-        updateRefreshPixel();
+        updateRefreshPixels();
         
         if (gameState === 'playing') {
             updateBullets();
