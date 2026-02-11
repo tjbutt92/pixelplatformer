@@ -1,0 +1,541 @@
+/* Custom pixel font */
+@font-face {
+    font-family: 'Visitor';
+    src: url('visitor2.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+}
+
+/* Pixel font sizes - must use exact sizes: 12, 18, 24, 36 */
+:root {
+    --font-xs: 12px;
+    --font-sm: 12px;
+    --font-md: 18px;
+    --font-lg: 24px;
+    --font-xl: 36px;
+}
+
+/* Remove default bold from all headings - pixel font doesn't support it */
+h1, h2, h3, h4, h5, h6 {
+    font-weight: normal;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: #222;
+    font-family: 'Visitor', monospace;
+    font-size: var(--font-sm);
+    color: white;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    position: fixed;
+    top: 0;
+    left: 0;
+    touch-action: none;
+    -webkit-overflow-scrolling: none;
+    overscroll-behavior: none;
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    box-sizing: border-box;
+    padding-top: max(10px, env(safe-area-inset-top));
+    /* Reserve space for ad banner at bottom (adaptive banner ~50-60dp + margin) */
+    padding-bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px));
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    overflow: hidden;
+}
+
+/* --- Wrapper for canvas and overlay --- */
+.canvas-container {
+    position: relative;
+    /* Fill available space between header and controls */
+    flex: 1;
+    min-height: 0;
+    /* Let aspect-ratio control the sizing - width derives from height */
+    width: auto;
+    max-width: calc(100vw - 20px);
+    /* Maintain 2:3 aspect ratio - height is constrained by flex, width follows */
+    aspect-ratio: 400 / 600;
+    border: 2px solid #444;
+    box-sizing: border-box;
+}
+
+canvas {
+    background: #333;
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+    /* Canvas fills container but doesn't stretch - container maintains aspect ratio */
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none; /* Allow clicks to pass through to overlays */
+}
+
+/* --- Overlay styles for the start message --- */
+.overlay-message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(34, 34, 34, 0.85);
+    padding: 20px;
+    border: 2px solid #555;
+    border-radius: 6px;
+    text-align: center;
+    max-width: 80%;
+    box-sizing: border-box;
+    z-index: 5;
+    pointer-events: auto;
+}
+
+.overlay-message p {
+    margin: 0 0 15px 0;
+    font-size: 18px;
+}
+
+.overlay-message .control-btn {
+    font-size: 24px;
+    padding: 12px 20px;
+}
+
+.header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 0 5px;
+    flex-shrink: 0;
+    min-height: 48px;
+}
+
+.header h1 {
+    font-size: 24px;
+    font-weight: normal;
+    margin: 0;
+}
+
+.ui-stats {
+    display: flex;
+    gap: 10px;
+    font-size: 18px;
+    align-items: center;
+}
+
+.stat-item {
+    text-align: center;
+    line-height: 0.6;
+}
+
+.footer {
+    width: 100%;
+    text-align: center;
+    position: relative;
+    min-height: 60px;
+}
+
+.ui-pixels {
+    font-size: var(--font-sm);
+    margin-top: 8px;
+}
+
+.start-message {
+    text-align: center;
+    margin-top: 10px;
+}
+
+.start-message p {
+    margin: 0 0 8px 0;
+}
+
+/* --- Mobile controls --- */
+.mobile-controls {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 10px;
+    gap: 8px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+@media (max-width: 400px) {
+    .mobile-controls {
+        justify-content: space-between;
+    }
+}
+
+.control-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 2;
+}
+
+.control-btn {
+    background: #333;
+    border: 2px solid #555;
+    color: white;
+    font-family: 'Visitor', monospace;
+    font-size: var(--font-sm);
+    padding: 6px 6px;
+    border-radius: 6px;
+    user-select: none;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.1s;
+    box-sizing: border-box;
+    /* Google Play Store minimum touch target: 48x48dp */
+    min-width: 48px;
+    min-height: 48px;
+}
+
+/* Square control buttons for mobile */
+.control-btn#leftBtn, .control-btn#rightBtn {
+    flex: 1;
+    height: 80px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-xl);
+}
+
+.mobile-controls .control-btn.shoot-btn,
+.mobile-controls .control-btn.jump-btn {
+    font-size: 24px;
+    flex: 1;
+    height: 80px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.control-btn:active, .control-btn.pressed {
+    background: #555;
+    border-color: #777;
+    transform: scale(0.95);
+}
+
+.jump-btn {
+    background: #004400;
+    border-color: #006600;
+}
+
+.jump-btn:active, .jump-btn.pressed {
+    background: #006600;
+    border-color: #008800;
+}
+
+.shoot-btn {
+    background: #440000;
+    border-color: #660000;
+}
+
+.shoot-btn:active, .shoot-btn.pressed {
+    background: #660000;
+    border-color: #880000;
+}
+
+/* --- Level Selector UI - Full screen below header --- */
+.level-selector {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 56px); /* Below header */
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #222;
+    padding: 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px));
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    text-align: center;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    z-index: 50;
+}
+
+.level-selector.active {
+    display: flex;
+}
+
+.level-selector h2 {
+    margin: 0 0 10px 0;
+    font-size: 24px;
+    color: #ffaa00;
+    border-bottom: 2px solid #555;
+    padding-bottom: 8px;
+    width: 100%;
+}
+
+.level-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+    max-width: min(400px, calc(100vw - 40px));
+    margin-bottom: 10px;
+    box-sizing: border-box;
+}
+
+.level-btn {
+    background: #444;
+    border-color: #666;
+    padding: 6px 4px;
+    min-width: 48px;
+    min-height: 48px;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.level-btn:hover {
+    background: #555;
+    border-color: #777;
+}
+
+.level-btn:active {
+    transform: scale(0.95);
+}
+
+.level-btn.completed {
+    background: #004400;
+    border-color: #006600;
+    color: #00ff00;
+}
+
+.level-btn.completed:hover {
+    background: #005500;
+    border-color: #007700;
+}
+
+.level-btn.locked {
+    background: #222;
+    border-color: #333;
+    color: #666;
+    cursor: not-allowed;
+}
+
+.level-btn.locked:hover {
+    background: #222;
+    border-color: #333;
+    transform: none;
+}
+
+.level-number {
+    font-size: var(--font-lg);
+    line-height: 1;
+}
+
+.level-name {
+    font-size: var(--font-xs);
+    margin-top: 2px;
+    opacity: 0.7;
+    line-height: 1.1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.back-btn {
+    background: #440000;
+    border-color: #660000;
+    margin-top: 10px;
+    font-size: var(--font-lg);
+    padding: 12px 20px;
+    width: 100%;
+    max-width: min(400px, calc(100vw - 40px));
+    box-sizing: border-box;
+}
+
+.back-btn:hover {
+    background: #550000;
+    border-color: #770000;
+}
+
+/* --- World Selector UI --- */
+.world-selector-header {
+    margin-bottom: 10px;
+    border-bottom: 2px solid #333;
+    padding-bottom: 8px;
+    width: 100%;
+    max-width: min(400px, calc(100vw - 40px));
+    box-sizing: border-box;
+}
+
+.world-selector-header h2 {
+    margin: 0 0 8px 0;
+    font-size: 24px;
+    color: #ffaa00;
+}
+
+.world-selector {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+.world-btn {
+    flex-grow: 1;
+    background: #3a3a3a;
+    border-color: #555;
+    transition: all 0.2s ease-in-out;
+    padding: 8px 6px;
+    font-size: var(--font-md);
+    min-height: 48px;
+}
+
+.world-btn.active {
+    transform: scale(1.05);
+    box-shadow: 0 0 10px var(--world-color, #ffaa00);
+    border-color: var(--world-color, #ffaa00);
+    color: var(--world-color, #ffaa00);
+}
+
+.level-btn.current {
+    background: #003366;
+    border-color: #0055aa;
+    color: #00aaff;
+}
+
+.level-btn.current:hover {
+    background: #004488;
+    border-color: #0066cc;
+}
+
+/* --- About Button in Header --- */
+.about-btn {
+    background: #333;
+    border-color: #555;
+    padding: 6px 10px;
+    font-size: 18px;
+    min-width: 48px;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Header SELECT button */
+#levelSelectBtn {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.about-btn:hover {
+    background: #444;
+    border-color: #666;
+}
+
+/* --- About/Settings Overlay --- */
+.about-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(34, 34, 34, 0.98);
+    padding: 15px;
+    border: 4px solid #00aaff;
+    border-radius: 8px;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    box-sizing: border-box;
+    text-align: center;
+    z-index: 15;
+}
+
+.about-overlay.active {
+    display: flex;
+}
+
+.about-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+    max-width: 280px;
+}
+
+.about-content h2 {
+    margin: 0;
+    font-size: 24px;
+    color: #00aaff;
+    border-bottom: 2px solid #555;
+    padding-bottom: 8px;
+    width: 100%;
+}
+
+.about-content .version {
+    margin: 0;
+    font-size: var(--font-xs);
+    color: #888;
+}
+
+.about-links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin: 10px 0;
+}
+
+.about-link-btn {
+    background: #2a2a2a;
+    border-color: #444;
+    padding: 12px 16px;
+    font-size: var(--font-sm);
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.about-link-btn:hover {
+    background: #3a3a3a;
+    border-color: #555;
+}
+
+.about-link-btn:active {
+    background: #444;
+    border-color: #666;
+}
+
+.about-overlay .back-btn {
+    margin-top: 10px;
+}

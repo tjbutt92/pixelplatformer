@@ -1,0 +1,40 @@
+{
+  "name": "pixelplatformer",
+  "version": "1.0.0",
+  "main": "game.js",
+  "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "build:web": "node -e \"const fs=require('fs');const path=require('path');const files=['index.html','game.js','styles.css','levels.js','worlds.js','world1.js','world2.js','world3.js','world4.js','world5.js','world6.js','world7.js','world8.js','world9.js','world10.js','world11.js','world12.js','world13.js','world14.js','world15.js','world16.js','world17.js','world18.js','progress-manager.js','ad-bridge.js','lifecycle-bridge.js','visitor2.ttf'];if(!fs.existsSync('www'))fs.mkdirSync('www');files.forEach(f=>fs.copyFileSync(f,'www/'+f));if(!fs.existsSync('www/privacy'))fs.mkdirSync('www/privacy');fs.copyFileSync('privacy/index.html','www/privacy/index.html');console.log('Web files copied to www/')\"",
+    "cap:sync": "npm run build:web && npx cap sync android"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tjbutt92/pixelplatformer.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/tjbutt92/pixelplatformer/issues"
+  },
+  "homepage": "https://github.com/tjbutt92/pixelplatformer#readme",
+  "description": "",
+  "dependencies": {
+    "@capacitor-community/admob": "^8.0.0",
+    "@capacitor/android": "^8.0.2",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/cli": "^8.0.2",
+    "@capacitor/core": "^8.0.2",
+    "@capacitor/preferences": "^8.0.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.0",
+    "@babel/preset-env": "^7.29.0",
+    "babel-jest": "^30.2.0",
+    "fast-check": "^4.5.3",
+    "jest": "^30.2.0",
+    "typescript": "^5.9.3"
+  }
+}

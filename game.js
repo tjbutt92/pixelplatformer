@@ -1,5 +1,7 @@
 // UPDATED: Import the necessary data from our module files
 import { allLevels, worlds } from './worlds.js';
+import progressManager from './progress-manager.js';
+import adManager from './ad-bridge.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -34,9 +36,8 @@ const BUFFER_TIME = 8;
 let coyoteTime = 0;
 const COYOTE_TIME = 6;
 
-// Progress tracking
-//let completedLevels = JSON.parse(localStorage.getItem('pixelPlatformerProgress') || '[]');
-let completedLevels = Array.from({ length: 1000 }, (_, i) => i);
+// Progress tracking - loaded asynchronously from Capacitor Preferences
+let completedLevels = [];
 
 // Player object
 const player = {
@@ -75,6 +76,17 @@ const levelGrid = document.getElementById('levelGrid');
 const backToMenuBtn = document.getElementById('backToMenuBtn');
 const worldSelector = document.getElementById('worldSelector');
 const worldTitle = document.getElementById('worldTitle');
+const aboutBtn = document.getElementById('aboutBtn');
+const aboutOverlay = document.getElementById('aboutOverlay');
+const closeAboutBtn = document.getElementById('closeAboutBtn');
+const privacyPolicyBtn = document.getElementById('privacyPolicyBtn');
+const contactSupportBtn = document.getElementById('contactSupportBtn');
+
+// Privacy Policy URL - Replace with actual URL before publishing
+const PRIVACY_POLICY_URL = 'https://pixelplatformer.co.uk/privacy';
+
+// Support email - Replace with actual email before publishing
+const SUPPORT_EMAIL = 'support@pixelplatformer.example.com';
 
 function initLevel(levelIndex) {
     const levelData = allLevels[levelIndex];
@@ -174,7 +186,31 @@ function updateDOM() {
 }
 
 function saveProgress() {
-    localStorage.setItem('pixelPlatformerProgress', JSON.stringify(completedLevels));
+    // Use progressManager for persistent storage via Capacitor Preferences
+    progressManager.saveProgress(completedLevels).catch(error => {
+        console.error('Failed to save progress:', error);
+    });
+}
+
+/**
+ * Checks if a level is the last level in its world.
+ * Used to determine when to show rewarded video ads.
+ * 
+ * @param {number} levelIndex - The global level index
+ * @returns {boolean} True if this is the last level in a world
+ * 
+ * **Validates: Requirements 3.2**
+ */
+function isLastLevelInWorld(levelIndex) {
+    for (const world of worlds) {
+        const worldLevels = world.levels;
+        if (worldLevels.includes(levelIndex)) {
+            // Check if this is the last level in this world
+            const lastLevelInWorld = worldLevels[worldLevels.length - 1];
+            return levelIndex === lastLevelInWorld;
+        }
+    }
+    return false;
 }
 
 function selectWorld(worldIndex) {
@@ -268,26 +304,157 @@ function showMenu() {
 
     startMessageDiv.style.display = 'block';
     levelSelector.classList.remove('active');
+    aboutOverlay.classList.remove('active');
 }
 
-function showReadyScreen() {
-    gameState = 'ready';
+/**
+ * Shows the about/settings overlay.
+ * Provides access to privacy policy and contact support.
+ * 
+ * **Validates: Requirements 10.1, 10.4**
+ */
+function showAboutOverlay() {
+    aboutOverlay.classList.add('active');
+    document.querySelector('.start-message').style.display = 'none';
+    levelSelector.classList.remove('active');
+}
+
+/**
+ * Hides the about/settings overlay and returns to menu.
+ */
+function hideAboutOverlay() {
+    aboutOverlay.classList.remove('active');
+    if (gameState === 'menu' || gameState === 'ready') {
+        document.querySelector('.start-message').style.display = 'block';
+    }
+}
+
+/**
+ * Opens an external URL in the system browser.
+ * Uses window.open with '_system' target for Capacitor compatibility.
+ * 
+ * @param {string} url - The URL to open
+ * 
+ * **Validates: Requirements 10.1, 10.4**
+ */
+function openExternalUrl(url) {
+    // Use '_system' to open in external browser on mobile devices
+    // Falls back to '_blank' behavior on web
+    window.open(url, '_system');
+}
+
+/**
+ * Opens the privacy policy in an external browser.
+ * 
+ * **Validates: Requirements 10.1, 10.4**
+ */
+function openPrivacyPolicy() {
+    openExternalUrl(PRIVACY_POLICY_URL);
+}
+
+/**
+ * Opens the email client with pre-filled support email.
+ * Includes app name and device information for troubleshooting.
+ * 
+ * **Validates: Requirements 11.1, 11.3**
+ */
+function openContactSupport() {
+    // Gather device information for troubleshooting
+    const deviceInfo = getDeviceInfo();
+    
+    // Create email subject and body
+    const subject = encodeURIComponent('Pixel Platformer Support Request');
+    const body = encodeURIComponent(
+        `\n\n---\nDevice Information:\n${deviceInfo}`
+    );
+    
+    // Create mailto URL
+    const mailtoUrl = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+    
+    // Open email client
+    window.location.href = mailtoUrl;
+}
+
+/**
+ * Gathers device information for support emails.
+ * 
+ * @returns {string} Device information string
+ */
+function getDeviceInfo() {
+    const info = [];
+    
+    info.push(`App: Pixel Platformer v1.0.0`);
+    info.push(`Platform: ${navigator.platform || 'Unknown'}`);
+    info.push(`User Agent: ${navigator.userAgent || 'Unknown'}`);
+    info.push(`Screen: ${window.screen.width}x${window.screen.height}`);
+    info.push(`Viewport: ${window.innerWidth}x${window.innerHeight}`);
+    
+    return info.join('\n');
+}
+
+/**
+ * Shows the ready screen after level completion.
+ * Handles ad display logic:
+ * - Shows rewarded video on world completion
+ * - Shows interstitial every 3 levels with 1-second delay
+ * - Blocks input until ad flow completes
+ * 
+ * @param {boolean} worldCompleted - Whether a world was just completed
+ * 
+ * **Validates: Requirements 3.2, 3.3, 3.5, 3.6, 3.11**
+ */
+async function showReadyScreen(worldCompleted = false, completedLevelNumber = null) {
     document.body.className = '';
     const startMessageDiv = document.querySelector('.start-message');
-    
-    const completedLevelNumber = currentLevel;
-    
-    levelMessage.textContent = `LEVEL ${completedLevelNumber} COMPLETE!`;
+
+    // Use passed level number or calculate from current
+    const displayLevelNumber = completedLevelNumber || currentLevel;
+
+    levelMessage.textContent = `LEVEL ${displayLevelNumber} COMPLETE!`;
     startLevelBtn.style.display = 'none';
 
     const nextLevelNumber = currentLevel + 1;
-    
+
     continueMessage.textContent = `Get ready for Level ${nextLevelNumber}! Press any input to continue...`;
     continueMessage.style.display = 'block';
-    
+
     startMessageDiv.style.display = 'block';
     levelSelector.classList.remove('active');
+
+    // Allow input now - ad already shown before level loaded
+    gameState = 'ready';
 }
+
+async function handleLevelComplete(worldCompleted) {
+    // Block input immediately when player reaches exit
+    gameState = 'ad-pending';
+
+    // Record screen transition for ad delay enforcement
+    adManager.recordScreenTransition();
+
+    // Increment level completion count for ad frequency tracking
+    adManager.incrementLevelCompletion();
+
+    const completedLevelNumber = currentLevel + 1;
+
+    // Show interstitial ad FIRST (before loading next level)
+    if (worldCompleted && adManager.shouldShowRewardedVideo(true)) {
+        await adManager.showRewarded();
+    } else if (adManager.shouldShowInterstitial()) {
+        await adManager.showInterstitial();
+    }
+
+    // Now load the next level after ad completes
+    currentLevel++;
+    if (currentLevel < allLevels.length) {
+        initLevel(currentLevel);
+        showReadyScreen(worldCompleted, completedLevelNumber);
+    } else {
+        showMenu();
+    }
+}
+
+
 
 function removePixel() {
     if (player.pixelCount <= 0) return;
@@ -634,6 +801,7 @@ function updatePlayer() {
     });
     
     if (player.pixelCount <= 0 || player.y > levelHeight + 50) {
+        console.log('Player died - pixelCount:', player.pixelCount, 'y:', player.y, 'levelHeight:', levelHeight);
         initLevel(currentLevel); 
         showMenu();
         return; 
@@ -641,18 +809,21 @@ function updatePlayer() {
     
     exit.active = enemies.length === 0;
     if (checkCollision(player, exit) && enemies.length === 0) {
+        const completedLevelIndex = currentLevel;
+        
+        // Check if this level completion completes a world
+        const worldCompleted = isLastLevelInWorld(completedLevelIndex);
+        
         if (!completedLevels.includes(currentLevel)) {
             completedLevels.push(currentLevel);
-            saveProgress();
+            // Use progressManager.markLevelComplete() for immediate save
+            progressManager.markLevelComplete(currentLevel).catch(error => {
+                console.error('Failed to mark level complete:', error);
+            });
         }
 
-        currentLevel++;
-        if (currentLevel < allLevels.length) {
-            initLevel(currentLevel);
-            showReadyScreen();
-        } else {
-            showMenu();
-        }
+        // Show interstitial ad FIRST before loading next level
+        handleLevelComplete(worldCompleted);
     }
     
     // Update camera to follow player (both X and Y)
@@ -707,7 +878,16 @@ function updateBullets() {
 
         for (let i = enemies.length - 1; i >= 0; i--) {
             let enemy = enemies[i];
-            if (checkCollision(bullet, enemy)) {
+            
+            // Check if bullet's path from oldX to bullet.x intersects with enemy (swept collision)
+            const bulletCrossedEnemy = lineIntersectsRect(
+                oldX, oldY, bullet.x, bullet.y,
+                enemy.x, enemy.y,
+                enemy.x + enemy.width,
+                enemy.y + enemy.height
+            );
+            
+            if (checkCollision(bullet, enemy) || bulletCrossedEnemy) {
                 
                 if (enemy.shield) {
                     const bulletFromLeft = bullet.vx > 0;
@@ -1039,8 +1219,8 @@ function render() {
     ctx.fillStyle = exit.active ? '#00ffff' : '#004444';
     ctx.fillRect(exit.x, exit.y, exit.width, exit.height);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '8px monospace';
-    ctx.fillText('EXIT', exit.x, exit.y - 4);
+    ctx.font = '12px Visitor, monospace';
+    ctx.fillText('EXIT', exit.x, exit.y - 8);
 
     bullets.forEach(bullet => {
         bullet.trail.forEach((trailPoint, index) => {
@@ -1155,6 +1335,8 @@ document.addEventListener('keydown', e => keys[e.code] = true);
 document.addEventListener('keyup', e => keys[e.code] = false);
 
 startLevelBtn.addEventListener('click', () => {
+    console.log('START LEVEL clicked, current gameState:', gameState);
+    
     Object.keys(input).forEach(key => input[key] = false);
     Object.keys(keys).forEach(key => keys[key] = false);
     Object.keys(touches).forEach(key => touches[key] = false);
@@ -1162,12 +1344,72 @@ startLevelBtn.addEventListener('click', () => {
     gameState = 'playing';
     document.body.className = 'game-active';
     document.querySelector('.start-message').style.display = 'none';
+    
+    console.log('gameState now:', gameState);
 });
 
 levelSelectBtn.addEventListener('click', showLevelSelector);
 backToMenuBtn.addEventListener('click', showMenu);
 
-// Initialize
-initLevel(0);
-setupMobileControls();
-gameLoop();
+// About overlay event listeners
+aboutBtn.addEventListener('click', showAboutOverlay);
+closeAboutBtn.addEventListener('click', hideAboutOverlay);
+privacyPolicyBtn.addEventListener('click', openPrivacyPolicy);
+contactSupportBtn.addEventListener('click', openContactSupport);
+
+/**
+ * Ensures canvas maintains its fixed game dimensions (400x600).
+ * The CSS handles scaling the container proportionally.
+ * Called on init to set up pixelated rendering.
+ */
+function initCanvas() {
+    // Keep canvas at fixed game dimensions - CSS handles display scaling
+    canvas.width = 400;
+    canvas.height = 600;
+    
+    console.log('Canvas initialized at:', canvas.width, 'x', canvas.height);
+    
+    // Apply pixelated rendering for crisp pixel art
+    ctx.imageSmoothingEnabled = false;
+}
+
+// Async initialization function to load progress before starting the game
+async function initializeGame() {
+    try {
+        // Set worlds configuration for progress manager
+        progressManager.setWorldsConfig(worlds);
+        
+        // Load saved progress from Capacitor Preferences
+        completedLevels = await progressManager.loadProgress();
+        console.log('Loaded progress:', completedLevels.length, 'levels completed');
+    } catch (error) {
+        console.error('Failed to load progress, starting fresh:', error);
+        completedLevels = [];
+    }
+    
+    // Initialize AdMob for advertisements
+    // Uses test mode by default during development
+    try {
+        await adManager.initialize({ testMode: true });
+        console.log('AdMob initialized successfully');
+    } catch (error) {
+        console.error('Failed to initialize AdMob:', error);
+        // Continue without ads - don't block game startup
+    }
+    
+    // Initialize canvas with fixed dimensions
+    initCanvas();
+    
+    // Initialize the first level and show menu
+    initLevel(0);
+    showMenu();
+    
+    // Show banner ad once - it stays visible always
+    adManager.showBanner();
+    
+    setupMobileControls();
+    gameLoop();
+}
+
+// Start the game with async initialization
+initializeGame();

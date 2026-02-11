@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Pixel Platformer</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <script>
+        // Prevent all scrolling/bouncing on mobile
+        document.addEventListener('touchmove', function(e) {
+            const levelSelector = document.querySelector('.level-selector.active');
+            // Only allow scrolling inside the active level selector's scrollable area
+            if (levelSelector && e.target.closest('.level-selector.active')) {
+                // Allow scroll within level selector
+                return;
+            }
+            e.preventDefault();
+        }, { passive: false });
+        document.addEventListener('gesturestart', function(e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener('touchstart', function(e) {
+            // Prevent double-tap zoom
+            if (e.touches.length > 1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    </script>
+    <main>
+        <div class="header">
+            <h1>PIXEL PLATFORMER</h1>
+            <div class="ui-stats">
+                <div class="stat-item">LVL<br><span id="level">1</span></div>
+                <div class="stat-item">ENEMIES<br><span id="enemyCount">0</span></div>
+                <button id="levelSelectBtn" class="control-btn">SELECT</button>
+                <button id="aboutBtn" class="control-btn about-btn" title="About">i</button>
+            </div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="gameCanvas" width="400" height="600"></canvas>
+            
+            <div class="start-message overlay-message">
+                <p id="levelMessage">Your pixels are your life AND your ammo!</p>
+                <button id="startLevelBtn" class="control-btn">START LEVEL</button>
+                <p id="continueMessage" style="display:none;"></p>
+            </div>
+
+            <!-- About/Settings Overlay -->
+            <div class="about-overlay" id="aboutOverlay">
+                <div class="about-content">
+                    <h2>PIXEL PLATFORMER</h2>
+                    <p class="version">Version 1.0.0</p>
+                    <div class="about-links">
+                        <button id="privacyPolicyBtn" class="control-btn about-link-btn">
+                            📜 Privacy Policy
+                        </button>
+                        <button id="contactSupportBtn" class="control-btn about-link-btn">
+                            ✉️ Contact Support
+                        </button>
+                    </div>
+                    <button id="closeAboutBtn" class="control-btn back-btn">CLOSE</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mobile-controls">
+            <div class="control-group">
+                <button class="control-btn" id="leftBtn">←</button>
+                <button class="control-btn" id="rightBtn">→</button>
+            </div>
+            <button class="control-btn shoot-btn" id="shootBtn">SHOOT</button>
+            <button class="control-btn jump-btn" id="jumpBtn">JUMP</button>
+        </div>
+
+        <!-- Level Selector - Full screen overlay below header -->
+        <div class="level-selector" id="levelSelector">
+            <div class="world-selector-header">
+                <h2 id="worldTitle">SELECT WORLD</h2>
+                <div class="world-selector" id="worldSelector">
+                </div>
+            </div>
+            <div class="level-grid" id="levelGrid">
+            </div>
+            <button id="backToMenuBtn" class="control-btn back-btn">BACK TO GAME</button>
+        </div>
+
+        <div class="footer" style="display: none;">
+            <div class="ui-pixels">Pixels Remaining: <span id="pixelCount">9</span></div>
+            
+            </div>
+    </main>
+
+    <script type="module" src="game.js"></script>
+</body>
+</html>
